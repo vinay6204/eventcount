@@ -14,6 +14,7 @@ function AdminDashboard() {
   const navigate = useNavigate();
 
   const token = localStorage.getItem("token");
+  const role = localStorage.getItem("role");
 
   // Har protected request ke saath token bhejna padta hai
   const authHeader = { headers: { Authorization: `Bearer ${token}` } };
@@ -22,6 +23,7 @@ function AdminDashboard() {
   const handleAuthError = (err) => {
     if (err.response?.status === 401) {
       localStorage.removeItem("token");
+      localStorage.removeItem("role");
       navigate("/admin/login");
       return true;
     }
@@ -33,6 +35,11 @@ function AdminDashboard() {
     // Token hi nahi hai -> seedha login page
     if (!token) {
       navigate("/admin/login");
+      return;
+    }
+    // Scanner (volunteer) dashboard nahi dekh sakta -> scan page
+    if (role === "scanner") {
+      navigate("/admin/scan");
       return;
     }
 
@@ -84,6 +91,7 @@ function AdminDashboard() {
   // 3. Logout
   const handleLogout = () => {
     localStorage.removeItem("token");
+    localStorage.removeItem("role");
     navigate("/admin/login");
   };
 

@@ -12,6 +12,7 @@ function AdminScan() {
   const navigate = useNavigate();
 
   const token = localStorage.getItem("token");
+  const role = localStorage.getItem("role"); // "admin" ya "scanner"
 
   // Token nahi hai -> login page
   useEffect(() => {
@@ -42,6 +43,7 @@ function AdminScan() {
       const status = err.response?.status;
       if (status === 401) {
         localStorage.removeItem("token");
+        localStorage.removeItem("role");
         navigate("/admin/login");
         return;
       }
@@ -87,6 +89,14 @@ function AdminScan() {
     setScanning(false);
   };
 
+  // Logout (scanner ke paas dashboard nahi hai, isliye yahan bhi logout chahiye)
+  const handleLogout = async () => {
+    await stopScanner();
+    localStorage.removeItem("token");
+    localStorage.removeItem("role");
+    navigate("/admin/login");
+  };
+
   // 3. Camera na chale to ticket code haath se daal sakte hain
   const handleManual = (e) => {
     e.preventDefault();
@@ -101,9 +111,16 @@ function AdminScan() {
       <div className="card" style={{ maxWidth: 480 }}>
         <div className="topbar" style={{ marginBottom: 20 }}>
           <h1 style={{ fontSize: 22 }}>Scan Entry QR</h1>
-          <Link className="btn btn-ghost btn-sm" to="/admin">
-            ← Dashboard
-          </Link>
+          {/* Dashboard sirf admin ke liye. Scanner ko sirf logout dikhega */}
+          {role === "admin" ? (
+            <Link className="btn btn-ghost btn-sm" to="/admin">
+              ← Dashboard
+            </Link>
+          ) : (
+            <button className="btn btn-ghost btn-sm" onClick={handleLogout}>
+              Logout
+            </button>
+          )}
         </div>
 
         <div className="scanner-box">

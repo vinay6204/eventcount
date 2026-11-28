@@ -1,6 +1,6 @@
 require("dotenv").config();
 const express = require("express");
-const cors = require("cors");
+const helmet = require("helmet");
 const connectDB = require("./config/db");
 
 const registrationRoutes = require("./routes/registrationRoutes");
@@ -8,8 +8,14 @@ const authRoutes = require("./routes/authRoutes");
 
 const app = express();
 
-app.use(cors());
-app.use(express.json());
+// Security headers (x-powered-by bhi hata deta hai, taaki pata na chale Express hai)
+app.use(helmet());
+
+// CORS nahi lagaya: frontend aur backend ek hi domain par hain (Vercel par /api, local par vite proxy)
+// isliye doosri websites browser se hamari API call nahi kar payengi
+
+// JSON body max 10kb - bada data bhej kar server pareshan na kare
+app.use(express.json({ limit: "10kb" }));
 
 app.get("/", (req, res) => res.send("API is running"));
 app.get("/api", (req, res) => res.send("API is running"));
@@ -26,6 +32,19 @@ app.use("/api", async (req, res, next) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/registrations", registrationRoutes);
+
+// Galat JSON ya koi bhi anjaan error -> andar ki detail user ko mat dikhao
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({ message: "Galat data bheja gaya" });
+  }
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({ message: "Data bahut bada hai" });
+  }
+  console.error(err);
+  res.status(500).json({ message: "Something went wrong" });
+});
 
 // Local par server chalao. Vercel par app.listen ki zarurat nahi, wo khud chalata hai
 if (!process.env.VERCEL) {

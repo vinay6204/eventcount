@@ -16,11 +16,12 @@ function AdminLogin() {
       // Backend ko username/password bhejo
       const res = await api.post("/auth/login", { username, password });
 
-      // Mila hua token browser mein save karo
+      // Mila hua token aur role browser mein save karo
       localStorage.setItem("token", res.data.token);
+      localStorage.setItem("role", res.data.role);
 
-      // Dashboard par bhej do
-      navigate("/admin");
+      // Admin -> dashboard, scanner (volunteer) -> seedha scan page
+      navigate(res.data.role === "scanner" ? "/admin/scan" : "/admin");
     } catch (err) {
       setError(err.response?.data?.message || "Login failed");
     }
