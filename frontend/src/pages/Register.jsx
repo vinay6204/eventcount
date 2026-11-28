@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import api from "../api";
+import { checkEmail } from "../utils/email";
 
 function Register() {
   // 1. Form ka data ek object mein rakhte hain
@@ -16,15 +17,41 @@ function Register() {
   const [loading, setLoading] = useState(false);
   // Registration ho jaane ke baad backend se aaya data (isme ticketId hai)
   const [ticket, setTicket] = useState(null);
+  // Email ki galti (field ke neeche dikhegi) aur typo ka sahi version
+  const [emailError, setEmailError] = useState("");
+  const [emailSuggestion, setEmailSuggestion] = useState(null);
 
   // 3. Koi bhi input badle -> uska "name" dekh kar wahi field update karo
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
+    // Email dobara type ho raha hai -> purani galti hatao
+    if (e.target.name === "email") {
+      setEmailError("");
+      setEmailSuggestion(null);
+    }
+  };
+
+  // Email field se bahar click karte hi check karo
+  const validateEmail = () => {
+    if (!formData.email) return true;
+    const { error, suggestion } = checkEmail(formData.email);
+    setEmailError(error || "");
+    setEmailSuggestion(suggestion);
+    return !error;
+  };
+
+  // "Kya aapka matlab ...?" par click -> sahi email bhar do
+  const applySuggestion = () => {
+    setFormData({ ...formData, email: emailSuggestion });
+    setEmailError("");
+    setEmailSuggestion(null);
   };
 
   // 4. Submit par backend ko data bhejo
   const handleSubmit = async (e) => {
     e.preventDefault(); // page reload hone se rokta hai
+    // Galat email -> server ko bhejo hi mat
+    if (!validateEmail()) return;
     setLoading(true);
     setMessage("");
 
@@ -113,8 +140,20 @@ function Register() {
               placeholder="you@example.com"
               value={formData.email}
               onChange={handleChange}
+              onBlur={validateEmail}
+              aria-invalid={!!emailError}
               required
             />
+            {emailError && (
+              <span className="field-error">
+                {emailError}{" "}
+                {emailSuggestion && (
+                  <button type="button" className="link-btn" onClick={applySuggestion}>
+                    Haan, ye use karo
+                  </button>
+                )}
+              </span>
+            )}
           </label>
 
           <label className="field">

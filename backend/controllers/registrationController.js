@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const Registration = require("../models/Registration");
+const { checkEmail } = require("../utils/emailCheck");
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_REGEX = /^\+?[0-9\s-]{7,20}$/; // jaise 9876543210, +91 98765-43210
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -17,8 +17,8 @@ const validate = ({ name, email, phone, eventName, guests }) => {
   if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 80) {
     return "Naam 2 se 80 akshar ka hona chahiye";
   }
-  if (typeof email !== "string" || email.length > 120 || !EMAIL_REGEX.test(email.trim())) {
-    return "Sahi email daalein";
+  if (typeof email !== "string") {
+    return "Sahi email daalein"; // pura email check neeche checkEmail() mein hota hai
   }
   if (typeof phone !== "string" || !PHONE_REGEX.test(phone.trim())) {
     return "Sahi phone number daalein";
@@ -40,6 +40,12 @@ const createRegistration = async (req, res) => {
     const errorMessage = validate(body);
     if (errorMessage) {
       return res.status(400).json({ message: errorMessage });
+    }
+
+    // Email asli hai? (format + typo + temporary email + domain exist karta hai)
+    const emailError = await checkEmail(body.email);
+    if (emailError) {
+      return res.status(400).json({ message: emailError });
     }
 
     const email = body.email.trim().toLowerCase();
