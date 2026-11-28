@@ -1,14 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Html5Qrcode } from "html5-qrcode";
+import { Html5Qrcode, Html5QrcodeScannerState } from "html5-qrcode";
 import api from "../api";
+
+// Chhoti "beep" awaaz (koi mp3 file nahi chahiye, browser khud banata hai)
+// success = ek oonchi beep, warning/error = do neechi beep
+const beep = (type) => {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const tones = type === "success" ? [[880, 0]] : [[300, 0], [300, 0.25]];
+    tones.forEach(([freq, start]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq;
+      gain.gain.value = 0.2;
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + start);
+      osc.stop(ctx.currentTime + start + 0.18);
+    });
+    setTimeout(() => ctx.close(), 1000);
+  } catch {
+    // awaaz na chale to koi baat nahi
+  }
+};
 
 function AdminScan() {
   const [scanning, setScanning] = useState(false);
-  const [result, setResult] = useState(null); // { type: "success" | "warning" | "error", text }
+  const [checking, setChecking] = useState(false); // backend se jawab ka intezaar
+  // { type: "success" | "warning" | "error", title, detail }
+  const [result, setResult] = useState(null);
   const [manualCode, setManualCode] = useState("");
   const scannerRef = useRef(null); // camera scanner object
-  const busyRef = useRef(false); // ek QR ko baar-baar process hone se rokta hai
+  const busyRef = useRef(false); // ek scan chal raha ho to doosra mat lo
   const navigate = useNavigate();
 
   const token = localStorage.getItem("token");
@@ -28,17 +51,47 @@ function AdminScan() {
     };
   }, []);
 
+  // Camera ki tasveer wahin rok do (scan ke baad)
+  const pauseCamera = () => {
+    const scanner = scannerRef.current;
+    if (scanner?.getState() === Html5QrcodeScannerState.SCANNING) {
+      scanner.pause(true);
+    }
+  };
+
+  // Camera phir se chalu (agle scan ke liye)
+  const resumeCamera = () => {
+    const scanner = scannerRef.current;
+    if (scanner?.getState() === Html5QrcodeScannerState.PAUSED) {
+      scanner.resume();
+    }
+  };
+
+  // Result dikhao + vibrate + beep
+  const showResult = (type, title, detail = "") => {
+    setResult({ type, title, detail });
+    navigator.vibrate?.(type === "success" ? 200 : [100, 80, 100]);
+    beep(type);
+  };
+
   // 1. ticketId backend ko bhejo -> entry mark karo
   const checkIn = async (ticketId) => {
     if (busyRef.current) return;
     busyRef.current = true;
 
+    // Scan hote hi: camera roko, halki vibration, "Checking..." dikhao
+    pauseCamera();
+    navigator.vibrate?.(50);
+    setResult(null);
+    setChecking(true);
+
     try {
-      const res = await api.patch(`/registrations/checkin/${ticketId}`, null, {
+      const res = await api.patch(`/registrations/checkin/${encodeURIComponent(ticketId)}`, null, {
         headers: { Authorization: `Bearer ${token}` },
+        timeout: 15000, // 15 second mein jawab nahi -> error
       });
       const r = res.data.registration;
-      setResult({ type: "success", text: `✅ Entry allowed: ${r.name} + ${r.guests} guest` });
+      showResult("success", "Entry allowed", `${r.name} + ${r.guests} guest`);
     } catch (err) {
       const status = err.response?.status;
       if (status === 401) {
@@ -50,21 +103,29 @@ function AdminScan() {
       if (status === 409) {
         const r = err.response.data.registration;
         const time = new Date(r.checkedInAt).toLocaleTimeString();
-        setResult({ type: "warning", text: `⚠️ ${r.name} pehle hi ${time} par entry le chuke hain` });
+        showResult("warning", "QR pehle hi use ho chuka", `${r.name} ne ${time} par entry li thi`);
+      } else if (err.code === "ECONNABORTED" || !err.response) {
+        showResult("error", "Network slow / band", "Internet check karke dobara scan karein");
       } else {
-        setResult({ type: "error", text: `❌ ${err.response?.data?.message || "Check-in fail hua"}` });
+        showResult("error", "Entry nahi", err.response?.data?.message || "Check-in fail hua");
       }
     } finally {
-      // 3 second baad agla QR scan ho sakta hai
-      setTimeout(() => {
-        busyRef.current = false;
-      }, 3000);
+      setChecking(false);
+      // busyRef yahan false NAHI karte - "Agla scan" button dabane par hi agla scan hoga
     }
   };
 
-  // 2. Camera start / stop
+  // 2. "Agla scan karo" -> result hatao, camera phir chalu
+  const nextScan = () => {
+    setResult(null);
+    busyRef.current = false;
+    resumeCamera();
+  };
+
+  // 3. Camera start / stop
   const startScanner = async () => {
     setResult(null);
+    busyRef.current = false;
     const scanner = new Html5Qrcode("reader");
     scannerRef.current = scanner;
     try {
@@ -75,18 +136,25 @@ function AdminScan() {
       );
       setScanning(true);
     } catch {
-      setResult({
-        type: "error",
-        text: "❌ Camera start nahi hua. Permission do, ya neeche code manually daalo.",
-      });
+      showResult(
+        "error",
+        "Camera start nahi hua",
+        "Camera ki permission do, ya neeche code manually daalo"
+      );
     }
   };
 
   const stopScanner = async () => {
-    if (scannerRef.current?.isScanning) {
-      await scannerRef.current.stop();
+    try {
+      if (scannerRef.current?.isScanning) {
+        await scannerRef.current.stop();
+      }
+    } catch {
+      // camera pehle hi band ho
     }
     setScanning(false);
+    setResult(null);
+    busyRef.current = false;
   };
 
   // Logout (scanner ke paas dashboard nahi hai, isliye yahan bhi logout chahiye)
@@ -97,7 +165,7 @@ function AdminScan() {
     navigate("/admin/login");
   };
 
-  // 3. Camera na chale to ticket code haath se daal sakte hain
+  // 4. Camera na chale to ticket code haath se daal sakte hain
   const handleManual = (e) => {
     e.preventDefault();
     if (!manualCode.trim()) return;
@@ -105,6 +173,9 @@ function AdminScan() {
     checkIn(manualCode.trim());
     setManualCode("");
   };
+
+  // Safed icon (rangeen background par saaf dikhe)
+  const icons = { success: "✓", warning: "!", error: "✕" };
 
   return (
     <div className="page-center">
@@ -126,7 +197,26 @@ function AdminScan() {
         <div className="scanner-box">
           {/* Camera ka video yahan dikhega (is div ko khali rakhna, library khud bharti hai) */}
           <div id="reader" style={{ width: "100%" }} />
-          {!scanning && <p className="muted">📷 Camera band hai</p>}
+          {!scanning && !result && !checking && <p className="muted">📷 Camera band hai</p>}
+
+          {/* Camera ke UPAR bada result - phone par turant dikhega */}
+          {checking && (
+            <div className="scan-overlay scan-checking">
+              <div className="scan-icon">⏳</div>
+              <div className="scan-title">Checking...</div>
+            </div>
+          )}
+
+          {result && (
+            <div className={`scan-overlay scan-${result.type}`}>
+              <div className="scan-icon">{icons[result.type]}</div>
+              <div className="scan-title">{result.title}</div>
+              {result.detail && <div className="scan-detail">{result.detail}</div>}
+              <button className="btn scan-next" onClick={nextScan}>
+                {scanning ? "Agla scan karo →" : "OK"}
+              </button>
+            </div>
+          )}
         </div>
 
         {scanning ? (
@@ -139,9 +229,6 @@ function AdminScan() {
           </button>
         )}
 
-        {/* Scan ka result: hara / peela / laal */}
-        {result && <div className={`alert alert-lg alert-${result.type}`}>{result.text}</div>}
-
         <div className="divider">ya code manually daalo</div>
 
         <form className="manual-form" onSubmit={handleManual}>
@@ -152,7 +239,7 @@ function AdminScan() {
             value={manualCode}
             onChange={(e) => setManualCode(e.target.value)}
           />
-          <button className="btn btn-primary" type="submit">
+          <button className="btn btn-primary" type="submit" disabled={checking}>
             Check In
           </button>
         </form>

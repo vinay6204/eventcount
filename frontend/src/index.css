@@ -426,6 +426,7 @@ a {
   margin-bottom: 16px;
   display: grid;
   place-items: center;
+  position: relative; /* result overlay isi box ke upar aayega */
 }
 
 .scanner-box video {
@@ -486,4 +487,73 @@ a {
   color: var(--primary);
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* ===== Scan result: camera ke upar poora dhakne wala bada box ===== */
+.scan-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  text-align: center;
+  color: #fff;
+  animation: pop-in 0.15s ease-out;
+}
+.scan-checking {
+  background: rgba(17, 24, 39, 0.85);
+}
+.scan-success {
+  background: #16a34a;
+}
+.scan-warning {
+  background: #d97706;
+}
+.scan-error {
+  background: #dc2626;
+}
+.scan-icon {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0; /* jagah kam ho to bhi gol hi rahe */
+  border: 4px solid #fff;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+}
+.scan-checking .scan-icon {
+  border: none; /* ⏳ emoji ke liye ghera nahi */
+}
+.scan-title {
+  font-size: 24px;
+  font-weight: 800;
+}
+.scan-detail {
+  font-size: 17px;
+  font-weight: 500;
+  opacity: 0.95;
+}
+.scan-next {
+  margin-top: 12px;
+  background: #fff;
+  color: #111;
+  font-size: 17px;
+  padding: 12px 28px;
+}
+@keyframes pop-in {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
